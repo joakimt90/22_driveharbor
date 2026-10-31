@@ -181,6 +181,84 @@ final class SafetyTests {
         expectFalse(FileManager.default.fileExists(atPath: target.appendingPathComponent(work.outputName + "/file.txt").path))
     }
 
+    // MARK: - Copy engine state persistence
+
+    @Test func testStateRoundTripPreservesFieldsAndOrder() throws {
+        let file = try StateFile(directory: journals)
+        let pausedJob = job()
+        let doneJob = job(relative: "done")
+        var state = HarborState(enrollments: [Enrollment(identity: sourceID, name: "Fixture Drive")],
+                                jobs: [pausedJob, doneJob])
+        state.jobs[0].state = .paused
+        state.jobs[1].state = .complete
+        try file.save(state)
+
+        let loaded = try file.load()
+        expectEqual(loaded.schema, 1)
+        expectEqual(loaded.enrollments.first?.name, "Fixture Drive")
+        expectEqual(loaded.jobs.map(\.id), [pausedJob.id, doneJob.id])
+        expectTrue(loaded.jobs[0].needsReview)
+        expectEqual(loaded.jobs[1].state, JobState.complete)
+    }
+
+    @Test func testUnknownSchemaVersionRefusesLoad() throws {
+        let file = try StateFile(directory: journals)
+        try file.save(HarborState(jobs: [job()]))
+        let path = journals.appendingPathComponent("state.json")
+        var object = try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as! [String: Any]
+        object["schema"] = 2
+        try JSONSerialization.data(withJSONObject: object).write(to: path)
+        expectFailure(try file.load())
+    }
+
+    @Test func testStateDirectoryIsProtected0700() throws {
+        _ = try StateFile(directory: journals)
+        let attributes = try FileManager.default.attributesOfItem(atPath: journals.path)
+        expectEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
+    }
+
+    // MARK: - Unmounted / missing drive detection
+
+    @Test func testMissingSourceMountRefusedBeforeAnyWrite() throws {
+        try write("data")
+        let work = job()
+        let ghost = root.appendingPathComponent("unmounted-source")
+        expectFailure(try CopyEngine().run(job: work, sourceMount: ghost.path, destinationMount: target.path,
+                                            journalDirectory: journals, control: WorkControl(),
+                                            validate: {}, progress: { _ in }))
+        expectFalse(FileManager.default.fileExists(atPath: target.appendingPathComponent(work.outputName).path))
+        expectFalse(FileManager.default.fileExists(atPath: journals.appendingPathComponent(work.id.uuidString + ".json").path))
+    }
+
+    @Test func testMissingDestinationMountRefusedBeforeAnyWrite() throws {
+        try write("data")
+        let work = job()
+        let ghost = root.appendingPathComponent("unmounted-destination")
+        expectFailure(try CopyEngine().run(job: work, sourceMount: source.path, destinationMount: ghost.path,
+                                            journalDirectory: journals, control: WorkControl(),
+                                            validate: {}, progress: { _ in }))
+        expectFalse(FileManager.default.fileExists(atPath: target.appendingPathComponent(work.outputName).path))
+    }
+
+    @Test func testSafeDirectoryRefusesNonexistentPath() {
+        expectFailure(try SafeDirectory(path: root.appendingPathComponent("never-mounted").path))
+    }
+
+    // MARK: - Read-only process safeguards
+
+    @Test func testReadOnlyProcessCapturesStdoutOnSuccess() {
+        let data = ReadOnlyProcess.run("/bin/echo", ["harbor-ready"])
+        expectEqual(String(data: data ?? Data(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), "harbor-ready")
+    }
+
+    @Test func testReadOnlyProcessReturnsNilOnNonZeroExit() {
+        expectTrue(ReadOnlyProcess.run("/usr/bin/false", []) == nil)
+    }
+
+    @Test func testReadOnlyProcessReturnsNilOnMissingBinary() {
+        expectTrue(ReadOnlyProcess.run("/nonexistent/harbor-binary", ["x"]) == nil)
+    }
+
 }
 
 private func expectEqual<T: Equatable>(_ value: @autoclosure () throws -> T, _ expected: T) {

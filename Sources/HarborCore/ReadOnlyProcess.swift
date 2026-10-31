@@ -1,7 +1,7 @@
 import Foundation
 
-struct ReadOnlyProcess {
-    static func run(_ executable: String, _ arguments: [String]) -> Data? {
+public struct ReadOnlyProcess {
+    public static func run(_ executable: String, _ arguments: [String]) -> Data? {
         let process = Process(); process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         let pipe = Pipe(); process.standardOutput = pipe; process.standardError = FileHandle.nullDevice
