@@ -1,0 +1,79 @@
+{
+  "host": "MacBook Air, macOS 27.0.1, Apple Silicon; NOT Pro performance evidence",
+  "mode": "universal release, real app, panel closed, no managed jobs/enrolments",
+  "pid": 75089,
+  "samples": [
+    {
+      "elapsed": 0,
+      "cpu_percent": 1.3,
+      "resident_kib": 22096,
+      "cpu_time": "0:00.04"
+    },
+    {
+      "elapsed": 2,
+      "cpu_percent": 0.0,
+      "resident_kib": 83808,
+      "cpu_time": "0:00.20"
+    },
+    {
+      "elapsed": 4,
+      "cpu_percent": 0.0,
+      "resident_kib": 83808,
+      "cpu_time": "0:00.20"
+    },
+    {
+      "elapsed": 6,
+      "cpu_percent": 0.3,
+      "resident_kib": 82096,
+      "cpu_time": "0:00.21"
+    },
+    {
+      "elapsed": 8,
+      "cpu_percent": 0.0,
+      "resident_kib": 79568,
+      "cpu_time": "0:00.21"
+    },
+    {
+      "elapsed": 10,
+      "cpu_percent": 0.0,
+      "resident_kib": 79568,
+      "cpu_time": "0:00.21"
+    },
+    {
+      "elapsed": 12,
+      "cpu_percent": 0.0,
+      "resident_kib": 76496,
+      "cpu_time": "0:00.21"
+    },
+    {
+      "elapsed": 14,
+      "cpu_percent": 0.0,
+      "resident_kib": 76432,
+      "cpu_time": "0:00.21"
+    },
+    {
+      "elapsed": 16,
+      "cpu_percent": 0.0,
+      "resident_kib": 76432,
+      "cpu_time": "0:00.21"
+    },
+    {
+      "elapsed": 18,
+      "cpu_percent": 0.0,
+      "resident_kib": 76448,
+      "cpu_time": "0:00.21"
+    },
+    {
+      "elapsed": 20,
+      "cpu_percent": 0.0,
+      "resident_kib": 76384,
+      "cpu_time": "0:00.21"
+    },
+    {
+      "elapsed": 22,
+      "cpu_percent": 0.0,
+      "resident_kib": 76368,
+      "cpu_time": "0:00.21"
+    }
+  ]
+}

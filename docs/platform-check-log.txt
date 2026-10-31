@@ -1,0 +1,8 @@
+hdiutil: WARNING: 'hdiutil detach ...' is deprecated. Please use 'diskutil eject ...' instead.
+"disk4" ejected.
+Swift/ErrorType.swift:254: Fatal error: Error raised at top level: HarborCore.HarborError.unsafe("Timed out: discover fixture")
+INVALID/FAILED evidence retained at /Users/joakimthomter/Desktop/10_SYSTEMS/20_PROJECTS/tools/drive-harbor/dist/HarborFixture-f0773575-dfc6-44a5-a9d3-b33e40e8a829
+Traceback (most recent call last):
+  File "/Users/joakimthomter/Desktop/10_SYSTEMS/20_PROJECTS/tools/drive-harbor/script/platform_check.py", line 39, in <module>
+    raise RuntimeError('Platform check failed: ' + str(result.returncode))
+RuntimeError: Platform check failed: -5

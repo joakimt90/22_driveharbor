@@ -1,0 +1,67 @@
+[0/1] Planning build
+Building for debugging...
+[0/6] Write sources
+[2/6] Write swift-version--1AB21518FC5DEDBE.txt
+[4/8] Emitting module HarborCore
+[5/8] Compiling HarborCore CopyEngine.swift
+[5/10] Write Objects.LinkFileList
+ld: warning: building for macOS-13.0, but linking with dylib '@rpath/Testing.framework/Versions/A/Testing' which was built for newer version 14.0
+[6/12] Linking DriveHarborPackageTests
+[8/12] Emitting module DriveHarbor
+[9/12] Compiling DriveHarbor DiskService.swift
+[10/13] Compiling DriveHarbor HarborStore.swift
+[10/13] Write Objects.LinkFileList
+[11/13] Linking DriveHarbor
+[12/13] Applying DriveHarbor
+Build complete! (2.18s)
+warning: '--build-system native' has been deprecated and will be removed in a future release; please report an issue at https://github.com/swiftlang/swift-package-manager/issues if you are unable to adopt the default build system.
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite SafetyTests started.
+◇ Test testCopyAndVerifyPreservesSourceAndDestination() started.
+✔ Test testCopyAndVerifyPreservesSourceAndDestination() passed after 0.006 seconds.
+◇ Test testEmptyAndNestedFolders() started.
+✔ Test testEmptyAndNestedFolders() passed after 0.005 seconds.
+◇ Test testExistingOutputFolderRefused() started.
+✔ Test testExistingOutputFolderRefused() passed after 0.001 seconds.
+◇ Test testSourceSymlinkRefusedBeforeOutput() started.
+✔ Test testSourceSymlinkRefusedBeforeOutput() passed after 0.001 seconds.
+◇ Test testSourceAncestorSymlinkRefused() started.
+✔ Test testSourceAncestorSymlinkRefused() passed after 0.001 seconds.
+◇ Test testUnsafeRelativePathsRefused() started.
+✔ Test testUnsafeRelativePathsRefused() passed after 0.001 seconds.
+◇ Test testAmbiguousOrChangedIdentityRefused() started.
+✔ Test testAmbiguousOrChangedIdentityRefused() passed after 0.001 seconds.
+◇ Test testSameVolumeRefused() started.
+✔ Test testSameVolumeRefused() passed after 0.001 seconds.
+◇ Test testInterruptedQueueRequiresReviewOnLoad() started.
+✔ Test testInterruptedQueueRequiresReviewOnLoad() passed after 0.002 seconds.
+◇ Test testCorruptStateRefusesLoad() started.
+✔ Test testCorruptStateRefusesLoad() passed after 0.001 seconds.
+◇ Test testPauseAndResumeReverifiesCompletedFiles() started.
+✔ Test testPauseAndResumeReverifiesCompletedFiles() passed after 0.007 seconds.
+◇ Test testDestinationCorruptionStopsResume() started.
+✔ Test testDestinationCorruptionStopsResume() passed after 0.005 seconds.
+◇ Test testChangedSourceStopsResume() started.
+✔ Test testChangedSourceStopsResume() passed after 0.004 seconds.
+◇ Test testDisconnectLeaseStopsBeforeWrite() started.
+✔ Test testDisconnectLeaseStopsBeforeWrite() passed after 0.001 seconds.
+◇ Test testUnownedDestinationFileNotOverwrittenOnResume() started.
+✔ Test testUnownedDestinationFileNotOverwrittenOnResume() passed after 0.006 seconds.
+◇ Test testDestinationSymlinkNotFollowed() started.
+✔ Test testDestinationSymlinkNotFollowed() passed after 0.007 seconds.
+◇ Test testSourceChangeDuringCopyDetected() started.
+✔ Test testSourceChangeDuringCopyDetected() passed after 0.003 seconds.
+◇ Test testReplacedOutputRootRefused() started.
+✔ Test testReplacedOutputRootRefused() passed after 0.004 seconds.
+◇ Test testMetadataAndResourceForkPreserved() started.
+✔ Test testMetadataAndResourceForkPreserved() passed after 0.004 seconds.
+◇ Test testIncompleteCheckpointLogRefused() started.
+✔ Test testIncompleteCheckpointLogRefused() passed after 0.003 seconds.
+◇ Test testSymlinkStateDirectoryRefused() started.
+✔ Test testSymlinkStateDirectoryRefused() passed after 0.001 seconds.
+◇ Test testVolumePathReplacementStopsWrites() started.
+✔ Test testVolumePathReplacementStopsWrites() passed after 0.005 seconds.
+✔ Suite SafetyTests passed after 0.081 seconds.
+✔ Test run with 22 tests in 1 suite passed after 0.081 seconds.
