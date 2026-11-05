@@ -14,6 +14,9 @@ if [[ "$HARBOR_MODE" == --package ]]; then
     HARBOR_ARM="$(swift build --build-system native -c release --arch arm64 --show-bin-path)/DriveHarbor"
     swift build --build-system native -j 2 -c release --arch x86_64
     HARBOR_INTEL="$(swift build --build-system native -c release --arch x86_64 --show-bin-path)/DriveHarbor"
+elif [[ "$HARBOR_MODE" == --install ]]; then
+    swift build --build-system native -j 2 -c release
+    HARBOR_BINARY="$(swift build --build-system native -c release --show-bin-path)/DriveHarbor"
 else
     swift build --build-system native -j 2
     HARBOR_BINARY="$(swift build --build-system native --show-bin-path)/DriveHarbor"
@@ -47,6 +50,21 @@ fi
 /usr/bin/codesign --force --sign - "$HARBOR_APP"
 case "$HARBOR_MODE" in
     --package|--build-only) ;;
+    --install)
+        HARBOR_DEST=/Applications/HOMEDEV/DriveHarbor.app
+        HARBOR_BACKUPS=/Applications/HOMEDEV/.HOMEDEV_BACKUPS
+        /usr/bin/codesign --verify --deep --strict "$HARBOR_APP"
+        /bin/mkdir -p "$HARBOR_BACKUPS"
+        if [[ -e "$HARBOR_DEST" ]]; then
+            /bin/rm -rf "$HARBOR_BACKUPS/DriveHarbor.previous.app"
+            /bin/mv "$HARBOR_DEST" "$HARBOR_BACKUPS/DriveHarbor.previous.app"
+        fi
+        /usr/bin/ditto "$HARBOR_APP" "$HARBOR_DEST"
+        /usr/bin/codesign --verify --deep --strict "$HARBOR_DEST"
+        /usr/bin/plutil -lint "$HARBOR_DEST/Contents/Info.plist"
+        echo "Installed $HARBOR_DEST"
+        echo "Previous version retained in $HARBOR_BACKUPS/DriveHarbor.previous.app"
+        ;;
     --preview) /usr/bin/open -n "$HARBOR_APP" --args --preview ;;
     --debug) /usr/bin/lldb -- "$HARBOR_APP/Contents/MacOS/DriveHarbor" ;;
     --logs|--telemetry)
@@ -59,5 +77,5 @@ case "$HARBOR_MODE" in
         /usr/bin/pgrep -x DriveHarbor
         ;;
     run) /usr/bin/open -n "$HARBOR_APP" ;;
-    *) echo 'Usage: build_and_run.sh [--package|--build-only|--preview|--verify|--debug|--logs|--telemetry]' >&2; exit 2 ;;
+    *) echo 'Usage: build_and_run.sh [--package|--build-only|--install|--preview|--verify|--debug|--logs|--telemetry]' >&2; exit 2 ;;
 esac

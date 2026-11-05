@@ -10,4 +10,4 @@ if [[ "$(xcode-select -p)" == *CommandLineTools* ]]; then
     HARBOR_ARGS=(-Xswiftc -F -Xswiftc "$HARBOR_FW" -Xlinker -F -Xlinker "$HARBOR_FW" -Xlinker -L -Xlinker "$HARBOR_LIB" -Xlinker -rpath -Xlinker "$HARBOR_FW" -Xlinker -rpath -Xlinker "$HARBOR_LIB" -Xswiftc -load-plugin-library -Xswiftc "$HARBOR_MACROS")
 fi
 cd "$HARBOR_ROOT"
-swift test -j 2 "${HARBOR_ARGS[@]}" "$@"
+swift test -j 2 ${HARBOR_ARGS[@]+"${HARBOR_ARGS[@]}"} "$@"
