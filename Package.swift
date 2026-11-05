@@ -6,6 +6,7 @@ let package = Package(
     targets: [
         .target(name: "HarborCore"),
         .executableTarget(name: "DriveHarbor", dependencies: ["HarborCore"]),
-        .testTarget(name: "HarborCoreTests", dependencies: ["HarborCore"])
+        .testTarget(name: "HarborCoreTests", dependencies: ["HarborCore"]),
+        .testTarget(name: "DriveHarborTests", dependencies: ["DriveHarbor"])
     ]
 )
