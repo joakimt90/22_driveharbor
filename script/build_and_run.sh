@@ -9,7 +9,7 @@ if /usr/bin/pgrep -x DriveHarbor >/dev/null; then
     exit 1
 fi
 cd "$HARBOR_ROOT"
-if [[ "$HARBOR_MODE" == --package ]]; then
+if [[ "$HARBOR_MODE" == --package || "$HARBOR_MODE" == --install ]]; then
     swift build --build-system native -j 2 -c release --arch arm64
     HARBOR_ARM="$(swift build --build-system native -c release --arch arm64 --show-bin-path)/DriveHarbor"
     swift build --build-system native -j 2 -c release --arch x86_64
@@ -22,7 +22,7 @@ else
     HARBOR_BINARY="$(swift build --build-system native --show-bin-path)/DriveHarbor"
 fi
 mkdir -p "$HARBOR_APP/Contents/MacOS" "$HARBOR_APP/Contents/Resources"
-if [[ "$HARBOR_MODE" == --package ]]; then
+if [[ "$HARBOR_MODE" == --package || "$HARBOR_MODE" == --install ]]; then
     /usr/bin/lipo -create "$HARBOR_ARM" "$HARBOR_INTEL" -output "$HARBOR_APP/Contents/MacOS/DriveHarbor"
 else
     cp "$HARBOR_BINARY" "$HARBOR_APP/Contents/MacOS/DriveHarbor"

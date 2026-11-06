@@ -11,6 +11,7 @@ final class HarborStore: ObservableObject {
     @Published var notice = "Enrol each drive before using its controls."
     @Published var busy = false
     @Published var diskOperation = false
+    @Published var mountingDriveToken: UUID?
     @Published var ready = false
     @Published var confirmed = Set<UUID>()
     @Published var rateMB = 10
@@ -89,8 +90,10 @@ final class HarborStore: ObservableObject {
     func mount(_ drive: Drive) {
         guard trusted(drive), !busy, !diskOperation else { return }
         diskOperation = true
+        mountingDriveToken = drive.token
         disks.mount(drive) { result in
             self.diskOperation = false
+            self.mountingDriveToken = nil
             self.notice = result.failureMessage ?? "Mount request accepted by macOS."
         }
     }

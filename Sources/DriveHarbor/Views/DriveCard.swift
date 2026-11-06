@@ -37,6 +37,14 @@ struct DriveCard: View {
         if store.isPreview { return drive.mount == nil ? "Unmounted" : "Mounted" }
         if !store.enrolled(drive) { return "Unmanaged" }
         if !store.trusted(drive) { return "Review drive" }
+        if store.mountingDriveToken == drive.token { return "Mounting…" }
+        switch store.disks.transitionStates[drive.id] {
+        case .unmounting: return "Ejecting…"
+        case .ejecting: return "Ejecting…"
+        case .safeToRemove: return "Safe to remove"
+        case .failed: return "Eject failed"
+        default: break
+        }
         return drive.mount == nil ? "Unmounted" : "Mounted"
     }
     var body: some View {

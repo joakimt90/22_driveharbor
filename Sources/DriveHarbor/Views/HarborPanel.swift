@@ -118,6 +118,10 @@ struct MenuDriveLabel: View {
                     .accessibilityLabel(drive.name + (drive.mount == nil ? " unmounted" : " mounted"))
             }
             if store.busy { Image(systemName: "arrow.down").font(.system(size: 8)) }
+            if store.diskOperation {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 8))
+                    .accessibilityLabel("Drive mount or eject in progress")
+            }
         }.help("Drive Harbor — open drive controls")
     }
     private func fillHeight(_ drive: Drive) -> Double {
