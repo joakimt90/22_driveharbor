@@ -87,8 +87,12 @@ final class HarborStore: ObservableObject {
         do { try stateFile?.save(state) }
         catch { ready = false; control?.pause(); lease?.revoke(); notice = "State save failed. Writes disabled: " + error.localizedDescription }
     }
+    private func queueSnapshot(hasJobsNeedingReview: Bool = false) -> HarborQueueReducer.Snapshot {
+        HarborQueueReducer.Snapshot(busy: busy, diskOperation: diskOperation, queueRunning: queueRunning,
+                                    ready: ready, hasJobsNeedingReview: hasJobsNeedingReview)
+    }
     func mount(_ drive: Drive) {
-        guard trusted(drive), !busy, !diskOperation else { return }
+        guard case .open = HarborQueueReducer.mountGate(queueSnapshot(), trusted: trusted(drive)) else { return }
         diskOperation = true
         mountingDriveToken = drive.token
         disks.mount(drive) { result in
@@ -98,9 +102,9 @@ final class HarborStore: ObservableObject {
         }
     }
     func eject(_ drive: Drive) {
-        guard trusted(drive), !diskOperation else { return }
+        guard case .open = HarborQueueReducer.ejectGate(queueSnapshot(), trusted: trusted(drive)) else { return }
         queueRunning = false
-        if busy {
+        if HarborQueueReducer.ejectDispatch(busy: busy) == .parkDuringQueue {
             pendingEject = drive; control?.pause()
             notice = "Pausing at a safe checkpoint before ejecting…"
         } else { performEject(drive) }
@@ -151,9 +155,14 @@ final class HarborStore: ObservableObject {
         }
     }
     func startQueue() {
-        guard ready, !busy, !diskOperation else { return }
-        guard !state.jobs.contains(where: { $0.needsReview }) else { notice = "Review interrupted or failed jobs before starting the queue."; return }
-        queueRunning = true; sessionDrives.removeAll(); runNext()
+        switch HarborQueueReducer.startQueueGate(queueSnapshot(hasJobsNeedingReview: state.jobs.contains(where: { $0.needsReview }))) {
+        case .open:
+            queueRunning = true; sessionDrives.removeAll(); runNext()
+        case .blocked(let reason) where !reason.isEmpty:
+            notice = reason
+        case .blocked:
+            break
+        }
     }
     func pause() { queueRunning = false; control?.pause(); notice = "Pausing; a partial file may be retained." }
     private func runNext() {
@@ -197,6 +206,8 @@ final class HarborStore: ObservableObject {
             } catch { result = .failure(error) }
             DispatchQueue.main.async {
                 self.busy = false; self.control = nil; self.lease = nil
+                var jobSucceeded = false
+                if case .success = result { jobSucceeded = true }
                 if let i = self.state.jobs.firstIndex(where: { $0.id == job.id }) {
                     switch result {
                     case .success:
@@ -208,8 +219,15 @@ final class HarborStore: ObservableObject {
                     }
                 }
                 self.persist()
-                if let drive = self.pendingEject { self.pendingEject = nil; self.performEject(drive) }
-                else if self.queueRunning { self.runNext() }
+                switch HarborQueueReducer.jobSettlement(succeeded: jobSucceeded, queueRunning: self.queueRunning, hasParkedEject: self.pendingEject != nil) {
+                case .performParkedEject:
+                    let drive = self.pendingEject; self.pendingEject = nil
+                    if let drive { self.performEject(drive) }
+                case .continueQueue:
+                    self.runNext()
+                case .settle:
+                    break
+                }
             }
         }
     }

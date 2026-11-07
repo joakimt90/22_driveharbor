@@ -35,6 +35,7 @@ enum DiskOperationError: LocalizedError, Sendable, Equatable {
     case unavailable(bsdName: String)
     case transitionInProgress(bsdName: String)
     case policyRefused(String)
+    case activeCopyLock(siblingPath: String)
 
     var isBusy: Bool {
         if case .busy = self { return true }
@@ -53,6 +54,8 @@ enum DiskOperationError: LocalizedError, Sendable, Equatable {
             return "A mount or eject operation is already in progress for this drive."
         case let .policyRefused(reason):
             return reason
+        case let .activeCopyLock(siblingPath):
+            return "Active copy in progress on \(siblingPath). Ejection refused until the copy finishes."
         }
     }
 
@@ -133,7 +136,7 @@ actor DriveTransitionCoordinator {
         drive: Drive,
         forceUnmount: Bool,
         controller: DiskArbitrationControlling,
-        revalidatePolicy: @escaping @Sendable () async -> String?
+        revalidatePolicy: @escaping @Sendable () async -> Error?
     ) async throws {
         let current = state(for: drive.id)
         switch current {
@@ -151,7 +154,7 @@ actor DriveTransitionCoordinator {
         let wholeBSD = drive.physical[0]
 
         if let refusal = await revalidatePolicy() {
-            let err = DiskOperationError.policyRefused(refusal)
+            let err = (refusal as? DiskOperationError) ?? DiskOperationError.policyRefused(refusal.localizedDescription)
             setState(.failed(err.asHarborError()), for: drive.id)
             throw err.asHarborError()
         }
@@ -164,7 +167,7 @@ actor DriveTransitionCoordinator {
                 }
 
                 if let postUnmountRefusal = await revalidatePolicy() {
-                    throw DiskOperationError.policyRefused(postUnmountRefusal)
+                    throw postUnmountRefusal
                 }
             }
 
@@ -498,6 +501,7 @@ final class DiskService: ObservableObject, @unchecked Sendable {
 
     private let approvalGate = OSAllocatedUnfairLock(initialState: ApprovalGate())
     private let controller: DiskArbitrationControlling
+    private let copyLockProbe: DiskCommandExecuting
     private var coordinator: DriveTransitionCoordinator!
     private var metadataPending = Set<String>()
 
@@ -505,8 +509,10 @@ final class DiskService: ObservableObject, @unchecked Sendable {
         self.init(controller: SystemDiskController(), retryPolicy: .default)
     }
 
-    init(controller: DiskArbitrationControlling, retryPolicy: DiskRetryPolicy = .default) {
+    init(controller: DiskArbitrationControlling, retryPolicy: DiskRetryPolicy = .default,
+         copyLockProbe: DiskCommandExecuting = LiveDiskCommandExecutor()) {
         self.controller = controller
+        self.copyLockProbe = copyLockProbe
         self.available = controller.isAvailable
         self.coordinator = DriveTransitionCoordinator(retryPolicy: retryPolicy) { [weak self] bsdName, newState in
             DispatchQueue.main.async {
@@ -698,12 +704,39 @@ final class DiskService: ObservableObject, @unchecked Sendable {
             controller: controller,
             revalidatePolicy: { [weak self] in
                 await MainActor.run { [weak self] in
-                    guard let self else { return "Drive unavailable." }
+                    guard let self else { return DiskOperationError.policyRefused("Drive unavailable.") }
                     let currentDrive = self.drives.first(where: { $0.id == drive.id }) ?? drive
-                    return MountPolicy.ejectRefusal(for: currentDrive, mountedDrives: self.drives)
+                    if let locked = DiskService.siblingCopyLockRefusal(for: currentDrive, mountedDrives: self.drives, probe: self.copyLockProbe) {
+                        return DiskOperationError.activeCopyLock(siblingPath: locked)
+                    }
+                    if let refusal = MountPolicy.ejectRefusal(for: currentDrive, mountedDrives: self.drives) {
+                        return DiskOperationError.policyRefused(refusal)
+                    }
+                    return nil
                 }
             }
         )
+    }
+
+    /// MJ-042: the active-copy veto. Before an eject on parent disk diskN, the
+    /// drive's own mount and every mounted sibling sharing diskN are probed
+    /// for `.ehdd_copy.lock` — the handshake external copy movers (MJ-002
+    /// targeting /Volumes/EHDD_BACKUP) hold while a copy runs. A present lock
+    /// vetoes the eject with .activeCopyLock(siblingPath:). Runs before
+    /// MountPolicy.ejectRefusal so a locked volume reports the copy rather
+    /// than the generic mounted-sibling message; it only ever adds vetoes.
+    static func siblingCopyLockRefusal(for drive: Drive, mountedDrives: [Drive], probe: DiskCommandExecuting) -> String? {
+        let parent = drive.physical.count == 1 ? drive.physical[0] : nil
+        var mountsToProbe = [drive.mount].compactMap { $0 }
+        for other in mountedDrives {
+            guard let mount = other.mount, other.id != drive.id else { continue }
+            guard let parent, other.physical.contains(parent) else { continue }
+            mountsToProbe.append(mount)
+        }
+        for mount in mountsToProbe where probe.hasActiveCopyLock(mountPath: mount) {
+            return mount
+        }
+        return nil
     }
 
     static func validBSD(_ name: String) -> Bool {
