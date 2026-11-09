@@ -6,14 +6,13 @@ struct HarborPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Image(systemName: "externaldrive.badge.checkmark").font(.title2).foregroundStyle(.teal)
+                Image(systemName: "externaldrive.badge.checkmark").font(.title2).foregroundStyle(HarborStyle.accent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Drive Harbor").font(.headline)
                     Text("A quiet home for your drives").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Circle().fill(store.busy ? Color.orange : Color.teal).frame(width: 6, height: 6)
-                Text(store.busy ? "Working" : "Idle").font(.caption).foregroundStyle(.secondary)
+                HarborChip(text: store.busy ? "Working" : "Idle", kind: store.busy ? .warning : .success)
             }
             Divider()
             ScrollView {
@@ -35,7 +34,11 @@ struct HarborPanel: View {
                             Picker("Rate limit", selection: $store.rateMB) {
                                 Text("Quiet · 10 MB/s").tag(10)
                                 Text("Balanced · 30 MB/s").tag(30)
-                            }.labelsHidden().frame(width: 175).disabled(store.busy)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 220)
+                            .disabled(store.busy)
                         }
                         Text("One job · utility priority · bounded buffers. Rate applies to managed file reads and writes; it is not a CPU cap.")
                             .font(.caption2).foregroundStyle(.secondary)
@@ -76,13 +79,16 @@ struct HarborPanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Image(systemName: job.state == .complete ? "checkmark.circle" : job.needsReview ? "exclamationmark.circle" : "doc.on.doc")
-                            .foregroundStyle(job.state == .complete ? Color.teal : Color.secondary)
+                            .foregroundStyle(job.state == .complete ? HarborStyle.accent : Color.secondary)
                         Text(job.title).font(.caption.weight(.medium)).lineLimit(1)
-                        Spacer()
-                        Text(job.state.rawValue.capitalized).font(.caption2).foregroundStyle(.secondary)
+                        Spacer(minLength: 4)
+                        HarborChip(
+                            text: job.state.rawValue.capitalized,
+                            kind: DrivePresentation.chipKind(forJobState: job.state.rawValue, needsReview: job.needsReview)
+                        )
                     }
                     if job.total > 0 {
-                        ProgressView(value: Double(job.verified), total: Double(job.total)).tint(.teal)
+                        ProgressView(value: Double(job.verified), total: Double(job.total)).tint(HarborStyle.accent)
                         Text("\(job.verified) / \(job.total) files verified").font(.caption2).foregroundStyle(.secondary)
                     }
                     Text(job.message).font(.caption2).foregroundStyle(.secondary).lineLimit(3)
@@ -125,7 +131,7 @@ struct MenuDriveLabel: View {
         }.help("Drive Harbor — open drive controls")
     }
     private func fillHeight(_ drive: Drive) -> Double {
-        guard let total = drive.capacity, total > 0, let free = drive.free else { return 3 }
-        return max(2, min(12, 12 * (1 - Double(free) / Double(total))))
+        guard let used = DrivePresentation.usedFraction(capacity: drive.capacity, free: drive.free) else { return 3 }
+        return max(2, min(12, 12 * used))
     }
 }
