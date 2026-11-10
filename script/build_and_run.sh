@@ -56,14 +56,15 @@ case "$HARBOR_MODE" in
         /usr/bin/codesign --verify --deep --strict "$HARBOR_APP"
         /bin/mkdir -p "$HARBOR_BACKUPS"
         if [[ -e "$HARBOR_DEST" ]]; then
-            /bin/rm -rf "$HARBOR_BACKUPS/DriveHarbor.previous.app"
-            /bin/mv "$HARBOR_DEST" "$HARBOR_BACKUPS/DriveHarbor.previous.app"
+            HARBOR_ARCHIVE="$HARBOR_BACKUPS/DriveHarbor_backup_$(date +%Y%m%d_%H%M%S).tar.gz"
+            /usr/bin/tar --no-mac-metadata -czf "$HARBOR_ARCHIVE" -C "$(dirname "$HARBOR_DEST")" "$(basename "$HARBOR_DEST")"
+            /usr/bin/tar -tzf "$HARBOR_ARCHIVE" > /dev/null
+            echo "Previous version archived as $HARBOR_ARCHIVE"
         fi
         /usr/bin/ditto "$HARBOR_APP" "$HARBOR_DEST"
         /usr/bin/codesign --verify --deep --strict "$HARBOR_DEST"
         /usr/bin/plutil -lint "$HARBOR_DEST/Contents/Info.plist"
         echo "Installed $HARBOR_DEST"
-        echo "Previous version retained in $HARBOR_BACKUPS/DriveHarbor.previous.app"
         ;;
     --preview) /usr/bin/open -n "$HARBOR_APP" --args --preview ;;
     --debug) /usr/bin/lldb -- "$HARBOR_APP/Contents/MacOS/DriveHarbor" ;;
