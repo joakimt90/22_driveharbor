@@ -57,6 +57,12 @@ struct HarborPanel: View {
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.borderless).font(.caption)
             }
+            // MJ-104 version ticker: vX.Y.Z · B<build> · <short-sha>
+            Text(verbatim: VersionTicker.text(info: Bundle.main.infoDictionary ?? [:]))
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .accessibilityLabel("DriveHarbor version \(VersionTicker.text(info: Bundle.main.infoDictionary ?? [:]))")
         }.padding(16).frame(width: 432)
     }
     private var queue: some View {

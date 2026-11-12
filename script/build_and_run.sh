@@ -4,6 +4,7 @@ HARBOR_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$HARBOR_ROOT/script/sdk_env.sh"
 HARBOR_MODE="${1:-run}"
 HARBOR_APP="$HARBOR_ROOT/dist/DriveHarbor.app"
+HARBOR_GIT_SHA="$(/usr/bin/git -C "$HARBOR_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if /usr/bin/pgrep -x DriveHarbor >/dev/null; then
     echo 'Drive Harbor is already running. Pause active work and quit it before rebuilding.' >&2
     exit 1
@@ -27,7 +28,7 @@ if [[ "$HARBOR_MODE" == --package || "$HARBOR_MODE" == --install ]]; then
 else
     cp "$HARBOR_BINARY" "$HARBOR_APP/Contents/MacOS/DriveHarbor"
 fi
-cat > "$HARBOR_APP/Contents/Info.plist" <<'PLIST'
+cat > "$HARBOR_APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -36,7 +37,8 @@ cat > "$HARBOR_APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>Drive Harbor</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>GitCommitSHA</key><string>$HARBOR_GIT_SHA</string>
 <key>CFBundleIconFile</key><string>DriveHarbor</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
