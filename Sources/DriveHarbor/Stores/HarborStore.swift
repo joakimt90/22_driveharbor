@@ -14,6 +14,7 @@ final class HarborStore: ObservableObject {
     @Published var mountingDriveToken: UUID?
     @Published var ready = false
     @Published var confirmed = Set<UUID>()
+    @Published var revocationNotices: [String: String] = [:]
     @Published var rateMB = 10
     @Published var ejectAfterQueue = true
     private var stateFile: StateFile?
@@ -24,6 +25,7 @@ final class HarborStore: ObservableObject {
     private var pendingEject: Drive?
     private var queueRunning = false
     private var sessionDrives = Set<DriveIdentity>()
+    private var lastTrustRecords: [String: HarborQueueReducer.DriveTrustRecord] = [:]
     var storageURL: URL?
     var drives: [Drive] { disks.drives }
     init() {
@@ -51,9 +53,7 @@ final class HarborStore: ObservableObject {
         disks.enrolledUUIDs = Set(state.enrollments.map { $0.identity.volumeUUID })
         observation = disks.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         disks.onChange = { [weak self] in
-            guard let self else { return }
-            self.lease?.revoke()
-            self.confirmed = self.confirmed.intersection(Set(self.drives.map(\.token)))
+            self?.handleDisksChanged()
         }
         disks.start()
     }
@@ -61,6 +61,35 @@ final class HarborStore: ObservableObject {
     func enrolled(_ drive: Drive) -> Bool { state.enrollments.contains { $0.identity == drive.identity } }
     func trusted(_ drive: Drive) -> Bool {
         ready && enrolled(drive) && confirmed.contains(drive.token) && SafetyPolicy.matching(drive.identity, in: drives.map(\.identity))
+    }
+    private func currentTrustRecords() -> [HarborQueueReducer.DriveTrustRecord] {
+        drives.map { drive in
+            HarborQueueReducer.DriveTrustRecord(
+                id: drive.id,
+                name: drive.name,
+                token: drive.token,
+                identity: drive.identity,
+                trusted: trusted(drive)
+            )
+        }
+    }
+    func syncTrustRecords() {
+        lastTrustRecords = currentTrustRecords().reduce(into: [:]) { $0[$1.id] = $1 }
+    }
+    func handleDisksChanged() {
+        lease?.revoke()
+        confirmed = confirmed.intersection(Set(drives.map(\.token)))
+        let currentRecords = currentTrustRecords()
+        let diff = HarborQueueReducer.diffTrustTransitions(previous: lastTrustRecords, current: currentRecords)
+        let currentIDs = Set(currentRecords.map(\.id))
+        revocationNotices = revocationNotices.filter { currentIDs.contains($0.key) }
+        for (id, message) in diff.revocations {
+            revocationNotices[id] = message
+        }
+        if let disappeared = diff.disappearedNotice, !diskOperation {
+            notice = disappeared
+        }
+        lastTrustRecords = currentRecords.reduce(into: [:]) { $0[$1.id] = $1 }
     }
     func enrol(_ drive: Drive) {
         guard ready, !busy, !diskOperation, drive.identity.canEnroll,
@@ -71,7 +100,10 @@ final class HarborStore: ObservableObject {
         state.enrollments.append(Enrollment(identity: drive.identity, name: drive.name))
         confirmed.insert(drive.token)
         disks.enrolledUUIDs.insert(drive.identity.volumeUUID)
-        persist(); notice = "Enrolled \(drive.name). Mount on request is enforced while this app is running."
+        revocationNotices.removeValue(forKey: drive.id)
+        persist()
+        syncTrustRecords()
+        notice = "Enrolled \(drive.name). Mount on request is enforced while this app is running."
     }
     func confirm(_ drive: Drive) {
         guard ready, !busy, !diskOperation, enrolled(drive), SafetyPolicy.matching(drive.identity, in: drives.map(\.identity)) else {
@@ -81,7 +113,17 @@ final class HarborStore: ObservableObject {
         alert.messageText = "Review \(drive.name)"
         alert.informativeText = "Model: \(drive.identity.model)\nVolume UUID: \(drive.identity.volumeUUID)\nDevice: \(drive.id)\nConfirm this is the intended drive. No queued job resumes automatically."
         alert.addButton(withTitle: "Confirm drive"); alert.addButton(withTitle: "Cancel")
-        if alert.runModal() == .alertFirstButtonReturn { confirmed.insert(drive.token); notice = "Drive confirmed for this connection." }
+        if alert.runModal() == .alertFirstButtonReturn {
+            guard ready, !busy, !diskOperation, enrolled(drive),
+                  drives.contains(where: { $0.id == drive.id && $0.token == drive.token && $0.identity == drive.identity }),
+                  SafetyPolicy.matching(drive.identity, in: drives.map(\.identity)) else {
+                notice = "Drive state changed while reviewing. Confirm it again to mount or eject."; return
+            }
+            confirmed.insert(drive.token)
+            revocationNotices.removeValue(forKey: drive.id)
+            syncTrustRecords()
+            notice = "Drive confirmed for this connection."
+        }
     }
     private func persist() {
         do { try stateFile?.save(state) }
@@ -92,7 +134,13 @@ final class HarborStore: ObservableObject {
                                     ready: ready, hasJobsNeedingReview: hasJobsNeedingReview)
     }
     func mount(_ drive: Drive) {
-        guard case .open = HarborQueueReducer.mountGate(queueSnapshot(), trusted: trusted(drive)) else { return }
+        switch HarborQueueReducer.mountGate(queueSnapshot(), trusted: trusted(drive)) {
+        case .open:
+            break
+        case .blocked(let reason):
+            if !reason.isEmpty { notice = reason }
+            return
+        }
         diskOperation = true
         mountingDriveToken = drive.token
         disks.mount(drive) { result in
@@ -102,7 +150,13 @@ final class HarborStore: ObservableObject {
         }
     }
     func eject(_ drive: Drive) {
-        guard case .open = HarborQueueReducer.ejectGate(queueSnapshot(), trusted: trusted(drive)) else { return }
+        switch HarborQueueReducer.ejectGate(queueSnapshot(), trusted: trusted(drive)) {
+        case .open:
+            break
+        case .blocked(let reason):
+            if !reason.isEmpty { notice = reason }
+            return
+        }
         queueRunning = false
         if HarborQueueReducer.ejectDispatch(busy: busy) == .parkDuringQueue {
             pendingEject = drive; control?.pause()

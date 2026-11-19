@@ -53,9 +53,27 @@ struct DrivePresentationTests {
 
     // MARK: State chips
 
+    @Test func trustChipTextSplitsStickyTrustFromMountState() {
+        #expect(DrivePresentation.trustChipText(isPreview: true, mounted: true, enrolled: false, trusted: false) == "Mounted")
+        #expect(DrivePresentation.trustChipText(isPreview: true, mounted: false, enrolled: true, trusted: true) == "Unmounted")
+        #expect(DrivePresentation.trustChipText(isPreview: false, mounted: true, enrolled: false, trusted: false) == "Unmanaged")
+        #expect(DrivePresentation.trustChipText(isPreview: false, mounted: false, enrolled: false, trusted: false) == "Unmanaged")
+        #expect(DrivePresentation.trustChipText(isPreview: false, mounted: true, enrolled: true, trusted: false) == "Needs review")
+        #expect(DrivePresentation.trustChipText(isPreview: false, mounted: false, enrolled: true, trusted: false) == "Needs review")
+        #expect(DrivePresentation.trustChipText(isPreview: false, mounted: true, enrolled: true, trusted: true) == "Confirmed")
+        #expect(DrivePresentation.trustChipText(isPreview: false, mounted: false, enrolled: true, trusted: true) == "Confirmed")
+    }
+
+    @Test func untrustedActionHintAndTrustChipHelpTextArePinned() {
+        #expect(DrivePresentation.trustChipHelpText == "Confirmed for this connection only — unplugging or reconnecting needs a new review.")
+        #expect(DrivePresentation.untrustedActionHint(enrolled: false, trusted: false) == nil)
+        #expect(DrivePresentation.untrustedActionHint(enrolled: true, trusted: false) == "Confirm this drive to mount or eject.")
+        #expect(DrivePresentation.untrustedActionHint(enrolled: true, trusted: true) == nil)
+    }
+
     @Test func everyKnownDriveStatusMapsToAChipKind() {
         let statuses = [
-            "Unmanaged", "Review drive", "Mounting…", "Ejecting…",
+            "Unmanaged", "Needs review", "Confirmed", "Review drive", "Mounting…", "Ejecting…",
             "Safe to remove", "Eject failed", "Unmounted", "Mounted"
         ]
         for status in statuses {
@@ -67,8 +85,10 @@ struct DrivePresentationTests {
     }
 
     @Test func driveStatusChipKindsAreDistinctAndMeaningful() {
+        #expect(DrivePresentation.chipKind(forStatus: "Confirmed") == .success)
         #expect(DrivePresentation.chipKind(forStatus: "Mounted") == .success)
         #expect(DrivePresentation.chipKind(forStatus: "Safe to remove") == .success)
+        #expect(DrivePresentation.chipKind(forStatus: "Needs review") == .warning)
         #expect(DrivePresentation.chipKind(forStatus: "Review drive") == .warning)
         #expect(DrivePresentation.chipKind(forStatus: "Eject failed") == .danger)
         #expect(DrivePresentation.chipKind(forStatus: "Mounting…") == .info)

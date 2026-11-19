@@ -42,6 +42,8 @@ enum DrivePresentation {
 
     // MARK: State chips
 
+    static let trustChipHelpText = "Confirmed for this connection only — unplugging or reconnecting needs a new review."
+
     enum ChipKind: Equatable {
         case neutral
         case info
@@ -50,13 +52,26 @@ enum DrivePresentation {
         case danger
     }
 
+    /// Sticky safety/trust header chip text, decoupled from transient OS mount or eject motion.
+    static func trustChipText(isPreview: Bool, mounted: Bool, enrolled: Bool, trusted: Bool) -> String {
+        if isPreview { return mounted ? "Mounted" : "Unmounted" }
+        if !enrolled { return "Unmanaged" }
+        if !trusted { return "Needs review" }
+        return "Confirmed"
+    }
+
+    /// Inline action hint shown when an enrolled drive has not been confirmed for the active connection.
+    static func untrustedActionHint(enrolled: Bool, trusted: Bool) -> String? {
+        (enrolled && !trusted) ? "Confirm this drive to mount or eject." : nil
+    }
+
     /// The panel's fixed drive status vocabulary, unchanged from the existing
     /// state machine. Colour alone never carries the state — HarborStyle pairs
     /// each kind with a symbol and the text stays visible.
     static func chipKind(forStatus status: String) -> ChipKind {
         switch status {
-        case "Mounted", "Safe to remove": return .success
-        case "Review drive": return .warning
+        case "Confirmed", "Mounted", "Safe to remove": return .success
+        case "Needs review", "Review drive": return .warning
         case "Eject failed": return .danger
         case "Mounting…", "Ejecting…": return .info
         case "Unmanaged", "Unmounted": return .neutral

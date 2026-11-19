@@ -264,17 +264,65 @@ final class HarborStoreQueueTests {
 
     @Test func mountGateOpensOnlyForTrustedIdleStore() {
         #expect(HarborQueueReducer.mountGate(snapshot(), trusted: true) == .open)
-        #expect(HarborQueueReducer.mountGate(snapshot(busy: true), trusted: true) != .open)
-        #expect(HarborQueueReducer.mountGate(snapshot(diskOperation: true), trusted: true) != .open)
-        #expect(HarborQueueReducer.mountGate(snapshot(), trusted: false) != .open)
+        #expect(HarborQueueReducer.mountGate(snapshot(), trusted: false)
+                == .blocked(reason: "Confirm this drive first — every new connection needs a review."))
+        #expect(HarborQueueReducer.mountGate(snapshot(busy: true), trusted: true)
+                == .blocked(reason: "Waiting for the current copy to reach a checkpoint."))
+        #expect(HarborQueueReducer.mountGate(snapshot(diskOperation: true), trusted: true)
+                == .blocked(reason: "Another drive mount or eject is already in progress."))
     }
 
     @Test func ejectGateDebouncesActiveOperationsButAllowsQueuePause() {
         #expect(HarborQueueReducer.ejectGate(snapshot(), trusted: true) == .open)
-        #expect(HarborQueueReducer.ejectGate(snapshot(diskOperation: true), trusted: true) != .open,
+        #expect(HarborQueueReducer.ejectGate(snapshot(), trusted: false)
+                == .blocked(reason: "Ejection stays locked until you confirm this drive for this connection."))
+        #expect(HarborQueueReducer.ejectGate(snapshot(diskOperation: true), trusted: true)
+                == .blocked(reason: "Another drive mount or eject is already in progress."),
                 "an in-flight eject keeps diskOperation set — the duplicate click is refused")
         #expect(HarborQueueReducer.ejectGate(snapshot(busy: true), trusted: true) == .open,
                 "a running copy is allowed through the gate; it parks via ejectDispatch")
+    }
+
+    @Test func diffTrustTransitionsProducesNoFalseAlarmWhenTrustPersists() {
+        let token = UUID()
+        let identity = DriveIdentity(volumeUUID: "vol-1", mediaUUID: "med-1", model: "Portable SSD", size: 1000)
+        let prev = HarborQueueReducer.DriveTrustRecord(id: "disk4", name: "Vault SSD", token: token, identity: identity, trusted: true)
+        let curr = HarborQueueReducer.DriveTrustRecord(id: "disk4", name: "Vault SSD", token: token, identity: identity, trusted: true)
+        let diff = HarborQueueReducer.diffTrustTransitions(previous: ["disk4": prev], current: [curr])
+        #expect(diff.revocations.isEmpty)
+        #expect(diff.kinds.isEmpty)
+        #expect(diff.disappearedNotice == nil)
+    }
+
+    @Test func diffTrustTransitionsDetectsReconnectRevocation() {
+        let identity = DriveIdentity(volumeUUID: "vol-1", mediaUUID: "med-1", model: "Portable SSD", size: 1000)
+        let prev = HarborQueueReducer.DriveTrustRecord(id: "disk4", name: "Vault SSD", token: UUID(), identity: identity, trusted: true)
+        let curr = HarborQueueReducer.DriveTrustRecord(id: "disk4", name: "Vault SSD", token: UUID(), identity: identity, trusted: false)
+        let diff = HarborQueueReducer.diffTrustTransitions(previous: ["disk4": prev], current: [curr])
+        #expect(diff.kinds["disk4"] == .reconnected)
+        #expect(diff.revocations["disk4"] == "Vault SSD needs a fresh confirmation. You confirmed this drive on a previous connection. Confirm it again to mount or eject. No copies or checkpoints changed.")
+        #expect(diff.disappearedNotice == nil)
+    }
+
+    @Test func diffTrustTransitionsDetectsIdentityChangeRevocation() {
+        let oldIdentity = DriveIdentity(volumeUUID: "vol-1", mediaUUID: "med-1", model: "Portable SSD", size: 1000)
+        let newIdentity = DriveIdentity(volumeUUID: "vol-1", mediaUUID: "med-2", model: "Replacement SSD", size: 1000)
+        let token = UUID()
+        let prev = HarborQueueReducer.DriveTrustRecord(id: "disk4", name: "Vault SSD", token: token, identity: oldIdentity, trusted: true)
+        let curr = HarborQueueReducer.DriveTrustRecord(id: "disk4", name: "Vault SSD", token: token, identity: newIdentity, trusted: false)
+        let diff = HarborQueueReducer.diffTrustTransitions(previous: ["disk4": prev], current: [curr])
+        #expect(diff.kinds["disk4"] == .identityChanged)
+        #expect(diff.revocations["disk4"] == "Vault SSD’s identity changed since you confirmed it. Mount and eject stay locked until you review it. Nothing was written or deleted.")
+        #expect(diff.disappearedNotice == nil)
+    }
+
+    @Test func diffTrustTransitionsEmitsDeterministicDisappearedNotice() {
+        let identity = DriveIdentity(volumeUUID: "vol-1", mediaUUID: "med-1", model: "Portable SSD", size: 1000)
+        let prevB = HarborQueueReducer.DriveTrustRecord(id: "disk5", name: "Backup B", token: UUID(), identity: identity, trusted: true)
+        let prevA = HarborQueueReducer.DriveTrustRecord(id: "disk4", name: "Archive A", token: UUID(), identity: identity, trusted: true)
+        let diff = HarborQueueReducer.diffTrustTransitions(previous: ["disk5": prevB, "disk4": prevA], current: [])
+        #expect(diff.disappearedNotice == "Archive A disconnected. Reconnecting needs a fresh confirmation.")
+        #expect(diff.revocations.isEmpty)
     }
 
     @Test func ejectDispatchParksWhileQueueCopies() {

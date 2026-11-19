@@ -29,32 +29,42 @@ struct DriveCard: View {
     private var used: Double? {
         DrivePresentation.usedFraction(capacity: drive.capacity, free: drive.free)
     }
-    private var status: String {
-        if store.isPreview { return drive.mount == nil ? "Unmounted" : "Mounted" }
-        if !store.enrolled(drive) { return "Unmanaged" }
-        if !store.trusted(drive) { return "Review drive" }
-        if store.mountingDriveToken == drive.token { return "Mounting…" }
-        switch store.disks.transitionStates[drive.id] {
-        case .unmounting: return "Ejecting…"
-        case .ejecting: return "Ejecting…"
-        case .safeToRemove: return "Safe to remove"
-        case .failed: return "Eject failed"
-        default: break
-        }
-        return drive.mount == nil ? "Unmounted" : "Mounted"
+    private var trustChipText: String {
+        DrivePresentation.trustChipText(
+            isPreview: store.isPreview,
+            mounted: drive.mount != nil,
+            enrolled: store.enrolled(drive),
+            trusted: store.trusted(drive)
+        )
     }
     private var isSafeToRemove: Bool {
-        status == "Safe to remove"
+        store.disks.transitionStates[drive.id] == .safeToRemove
+    }
+    private var isEjectFailed: Bool {
+        if case .failed = store.disks.transitionStates[drive.id] { return true }
+        return false
+    }
+    private var isEjecting: Bool {
+        switch store.disks.transitionStates[drive.id] {
+        case .unmounting, .ejecting: return true
+        default: return false
+        }
+    }
+    private var isMounting: Bool {
+        store.mountingDriveToken == drive.token
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if isSafeToRemove {
                 safeRemoveCallout
             }
+            if let revocation = store.revocationNotices[drive.id] {
+                revocationCallout(revocation)
+            }
             HStack(alignment: .top, spacing: 12) {
                 DriveGlyph(used: used, mounted: drive.mount != nil, solidState: drive.solidState)
                 VStack(alignment: .leading, spacing: 6) {
-                    // Header row: name + solid-state badge (when known) + status chip.
+                    // Header row: name + solid-state badge (when known) + sticky trust chip.
                     HStack(spacing: 6) {
                         Text(drive.name).font(.headline).lineLimit(1).truncationMode(.middle)
                         if let badge = DrivePresentation.solidStateBadge(drive.solidState) {
@@ -67,26 +77,20 @@ struct DriveCard: View {
                                 .fixedSize()
                         }
                         Spacer(minLength: 4)
-                        HarborChip(text: status, kind: DrivePresentation.chipKind(forStatus: status))
+                        if isEjectFailed {
+                            HarborChip(text: "Eject failed", kind: .danger)
+                        }
+                        HarborChip(text: trustChipText, kind: DrivePresentation.chipKind(forStatus: trustChipText))
+                            .help(DrivePresentation.trustChipHelpText)
+                            .accessibilityHint(DrivePresentation.trustChipHelpText)
                     }
                     // Capacity row: bar + "free free of capacity" in mono.
                     HarborCapacityBar(used: used).frame(height: 5)
                     Text(DrivePresentation.capacityText(capacity: drive.capacity, free: drive.free))
                         .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-                    // Health / identity line.
-                    HStack(spacing: 5) {
-                        if store.enrolled(drive) && !store.isPreview {
-                            Text("Enrolled")
-                                .font(.caption2.weight(.medium))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Color.secondary.opacity(0.14), in: Capsule())
-                                .foregroundStyle(.secondary)
-                                .fixedSize()
-                        }
-                        if !drive.health.isEmpty {
-                            Text(drive.health).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                        }
+                    // Health line.
+                    if !drive.health.isEmpty {
+                        Text(drive.health).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
             }
@@ -103,7 +107,7 @@ struct DriveCard: View {
         }
     }
 
-    // MARK: - Safe-to-remove callout
+    // MARK: - Callouts
 
     private var safeRemoveCallout: some View {
         HStack(spacing: 8) {
@@ -121,34 +125,55 @@ struct DriveCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func revocationCallout(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(HarborStyle.warning)
+            Text(message)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .background(HarborStyle.warning.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+    }
+
     // MARK: - Actions
 
-    /// One prominent primary action per state; every enabled condition is
-    /// unchanged from the previous card.
+    /// One prominent primary action per state; kinetic OS state lives in the
+    /// active button label while the header chip stays pinned to trust.
     @ViewBuilder
     private var actionRow: some View {
         HStack(spacing: 8) {
             if !store.enrolled(drive) {
-                Button("Enrol drive") { showIdentity = true }
+                Button("Enrol drive…") { showIdentity = true }
                     .buttonStyle(.borderedProminent)
                     .disabled(!store.ready || store.busy || store.diskOperation || !drive.identity.canEnroll)
             } else if !store.trusted(drive) {
-                Button("Review drive") { store.confirm(drive) }
+                Button("Review…") { store.confirm(drive) }
                     .buttonStyle(.borderedProminent)
                     .disabled(store.busy || store.diskOperation)
+                if let hint = DrivePresentation.untrustedActionHint(enrolled: store.enrolled(drive), trusted: store.trusted(drive)) {
+                    Text(hint)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .help("Confirm this drive first — every new connection needs a review.")
+                        .accessibilityHint("Confirm this drive first — every new connection needs a review.")
+                }
             } else {
                 if drive.mount == nil {
-                    Button("Mount") { store.mount(drive) }
+                    Button(isMounting ? "Mounting…" : "Mount") { store.mount(drive) }
                         .buttonStyle(.borderedProminent)
                         .disabled(store.busy || store.diskOperation)
-                    Button("Safe eject") { store.eject(drive) }
-                        .buttonStyle(.bordered)
-                        .disabled(store.diskOperation)
                 } else {
                     Button("Copy here…") { store.addFolder(destination: drive) }
                         .buttonStyle(.bordered)
                         .disabled(store.busy || store.diskOperation || !drive.writable)
-                    Button(store.busy ? "Checkpoint & eject" : "Safe eject") { store.eject(drive) }
+                        .help(drive.writable ? "Queue a folder from another confirmed drive to copy here" : "This volume is read-only")
+                    Button(isEjecting ? "Ejecting…" : (store.busy ? "Checkpoint & eject" : "Safe eject")) { store.eject(drive) }
                         .buttonStyle(.borderedProminent)
                         .disabled(store.diskOperation)
                     Button {
