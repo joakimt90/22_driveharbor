@@ -14,6 +14,12 @@ Status: initial build candidate. The Intel MacBook Pro and its actual dock/drive
 6. Use **Pause**, or **Checkpoint & eject**. Visible partial files remain for review; resuming uses a new partial file and reverifies previously completed files. Start/resume is never automatic after launch, disconnect, errors or verification failure. Changed source content requires a new job; old output is retained.
 7. Normal successful queue completion requests safe ejection of used drives by default. macOS may refuse. Switch the dock off manually only after macOS confirms safe ejection.
 
+### Compare HDD cables
+
+Open **Compare cables…**, confirm and mount one external drive, label the connected cable, and choose a regular file of at least 128 MB on that drive. **Run read test** reads the first 128 MB three times after requesting uncached reads from macOS; it never writes to the drive. Record the three observed rates and their median, the reported USB speed if macOS can associate it with the volume, and any failure. Safely eject before swapping cables, then review the same drive again and repeat with the same file and Mac port. Results stay in the panel for that session and clear when it closes. No queued copies or drive operations run during a test.
+
+The read rate includes the HDD and enclosure, and USB speed may be unknown. A failed read or disconnect invalidates a run; it does not prove which component failed. Avoid using a cable that repeatedly disconnects for important transfers. This is a bounded comparison, not an electrical cable certification, drive health diagnosis, or sustained stress test.
+
 **Safe eject never forces unmount, kills a holder or modifies another volume.** If another volume on the same physical disk is mounted, or physical mapping is uncertain, it refuses. Unmount sibling volumes in Finder first. The hand icon shows visible open-file holders once; that list may omit protected/system processes. Close files normally and retry. An unmounted volume still offers Safe eject if a previous physical eject failed.
 
 ## What safety means here
@@ -22,7 +28,7 @@ Status: initial build candidate. The Intel MacBook Pro and its actual dock/drive
 - New output directories and exclusive file creation/publication. Source links, special files, nested mounts and unsafe relative paths are refused. Output directory identity is checked again on resume.
 - File data is verified using SHA-256 after writing. File and directory metadata are copied with the platform's metadata-copy API, but metadata is not hash-verified. Hard links become independent copies; this is not a filesystem clone or Time Machine replacement.
 - File sync, directory sync and an internal-disk manifest/checkpoint log. Power-loss durability ultimately depends on macOS, the filesystem, the dock and drive firmware. Read-back verification does not predict future failure or certify the hardware.
-- Maximum 20,000 entries and 128 directory levels per batch. No continuous directory scans, previews, SMART polling, benchmark/stress tests, repairs or cleanup.
+- Maximum 20,000 entries and 128 directory levels per batch. No continuous directory scans, previews, SMART polling, sustained stress tests, repairs or cleanup. The optional cable comparison performs three bounded, read-only 128 MB samples on a file you choose.
 - Capacity/SMART metadata is requested at discovery, mounting, manual refresh and completion when automatic ejection is disabled. SMART may be absent behind USB, and even a reported Verified status does not establish overall health. No green “healthy” claim is inferred from missing data.
 - Enrolment is volume UUID plus available media/device identity, model and size; connection tokens require renewed review. A clone with an identical identity cannot be distinguished with absolute certainty by software. Do not attach identical clones simultaneously.
 - This app coordinates its own jobs. Finder, SMB clients, Time Machine, torrent clients and other apps can wake or use disks. Their open files are blockers; their work is not paused or controlled.

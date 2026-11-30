@@ -3,6 +3,7 @@ import HarborCore
 
 struct HarborPanel: View {
     @ObservedObject var store: HarborStore
+    @State private var showCableComparison = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -51,10 +52,13 @@ struct HarborPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(9)
                 .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 7))
             HStack {
+                Button("Compare cables…") { showCableComparison = true }
+                    .buttonStyle(.borderless).font(.caption)
+                    .disabled(store.isPreview || store.busy || store.diskOperation)
+                Spacer()
                 Button("Open activity files") {
                     if let url = store.storageURL { NSWorkspace.shared.open(url) }
                 }.buttonStyle(.borderless).font(.caption)
-                Spacer()
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.borderless).font(.caption)
             }
             // MJ-104 version ticker: vX.Y.Z · B<build> · <short-sha>
@@ -64,6 +68,7 @@ struct HarborPanel: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .accessibilityLabel("DriveHarbor version \(VersionTicker.text(info: Bundle.main.infoDictionary ?? [:]))")
         }.padding(16).frame(width: 432)
+            .sheet(isPresented: $showCableComparison) { CableComparisonView(store: store) }
     }
     private var queue: some View {
         VStack(alignment: .leading, spacing: 8) {
