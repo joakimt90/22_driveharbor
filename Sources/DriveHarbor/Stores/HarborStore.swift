@@ -15,6 +15,7 @@ final class HarborStore: ObservableObject {
     @Published var ready = false
     @Published var confirmed = Set<UUID>()
     @Published var revocationNotices: [String: String] = [:]
+    @Published var activeBlockerSheet: BlockerSheetState?
     @Published var rateMB = 10
     @Published var ejectAfterQueue = true
     private var stateFile: StateFile?
@@ -299,21 +300,65 @@ final class HarborStore: ObservableObject {
         next(targets[...])
     }
     func showBlockers(_ drive: Drive) {
-        guard !busy, !diskOperation, let mount = drive.mount else { return }
-        diskOperation = true; notice = "Checking visible open-file holders once…"
+        guard !busy, !diskOperation, drive.mount != nil else { return }
+        activeBlockerSheet = BlockerSheetState(drive: drive)
+        refreshBlockers(for: drive)
+    }
+
+    func refreshBlockers(for drive: Drive) {
+        guard let mount = drive.mount else {
+            activeBlockerSheet?.scanning = false
+            activeBlockerSheet?.blockers = []
+            activeBlockerSheet?.statusMessage = "Volume is no longer mounted."
+            return
+        }
+        activeBlockerSheet?.scanning = true
+        activeBlockerSheet?.statusMessage = "Checking visible open-file holders…"
+        notice = "Checking visible open-file holders…"
         DispatchQueue.global(qos: .utility).async {
-            let data = ReadOnlyProcess.run("/usr/sbin/lsof", ["-Fpc", "+f", "--", mount])
+            let data = ReadOnlyProcess.run("/usr/sbin/lsof", ["-Fpcfan", "+f", "--", mount])
             let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            let commands = Array(Set(text.split(separator: "\n").filter { $0.hasPrefix("c") }.map { String($0.dropFirst()) })).sorted()
+            let blockers = BlockerInspector.parseLsofOutput(text, mountPath: mount)
             DispatchQueue.main.async {
-                self.diskOperation = false
-                let alert = NSAlert(); alert.messageText = "Open-file holders: \(drive.name)"
-                alert.informativeText = commands.isEmpty
-                    ? "No visible holders reported. macOS can still refuse ejection; this check does not include every protected or system process."
-                    : commands.prefix(12).joined(separator: "\n") + "\n\nClose their files normally and retry. This list may be incomplete. No process has been stopped."
-                alert.runModal(); self.notice = "Blocker check finished. No processes stopped."
+                guard self.activeBlockerSheet?.drive.id == drive.id else { return }
+                self.activeBlockerSheet?.scanning = false
+                self.activeBlockerSheet?.blockers = blockers
+                if blockers.isEmpty {
+                    self.activeBlockerSheet?.statusMessage = "No visible user holders found. Protected system processes may still be finishing."
+                    self.notice = "Blocker check finished. No visible user holders found."
+                } else {
+                    let writers = blockers.filter { $0.access == .writing }.count
+                    self.activeBlockerSheet?.statusMessage = writers > 0
+                        ? "\(blockers.count) holder(s) found (\(writers) actively writing — close in app)."
+                        : "\(blockers.count) visible holder(s) found. Quit non-writing user apps or close their files, then retry Safe eject."
+                    self.notice = "Blocker check finished (\(blockers.count) visible holder(s))."
+                }
             }
         }
+    }
+
+    func quitBlocker(_ blocker: VolumeBlocker, on drive: Drive) {
+        guard blocker.canGracefullyQuit, !busy, !diskOperation else { return }
+        guard let app = NSRunningApplication(processIdentifier: blocker.pid) else {
+            activeBlockerSheet?.statusMessage = "\(blocker.command) (PID \(blocker.pid)) is not a GUI app or already exited. Close it manually and re-scan."
+            return
+        }
+        let requested = app.terminate()
+        if !requested {
+            activeBlockerSheet?.statusMessage = "macOS did not accept graceful quit for \(blocker.command). Close its files manually."
+            return
+        }
+        activeBlockerSheet?.scanning = true
+        activeBlockerSheet?.statusMessage = "Asked \(blocker.command) to quit gracefully… re-scanning shortly."
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self, let current = self.drives.first(where: { $0.id == drive.id && $0.token == drive.token }) else { return }
+            self.refreshBlockers(for: current)
+        }
+    }
+
+    func retryEjectFromBlockers(_ drive: Drive) {
+        activeBlockerSheet = nil
+        eject(drive)
     }
     func abandonJob(_ id: UUID) {
         guard !busy, !diskOperation else { return }

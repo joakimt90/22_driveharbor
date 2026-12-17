@@ -571,13 +571,15 @@ final class DiskService: ObservableObject, @unchecked Sendable {
             deviceGUID: guid
         )
         let mount = (d[kDADiskDescriptionVolumePathKey as String] as? URL)?.path
+        let volumeKind = d[kDADiskDescriptionVolumeKindKey as String] as? String
         var drive = Drive(
             id: id,
             token: previous?.token ?? UUID(),
             name: d[kDADiskDescriptionVolumeNameKey as String] as? String ?? id,
             identity: identity,
             mount: mount,
-            writable: d[kDADiskDescriptionMediaWritableKey as String] as? Bool == true
+            writable: d[kDADiskDescriptionMediaWritableKey as String] as? Bool == true,
+            filesystemType: volumeKind
         )
 
         if let previous, previous.identity == identity {
@@ -585,6 +587,7 @@ final class DiskService: ObservableObject, @unchecked Sendable {
             drive.free = previous.free
             drive.capacity = previous.capacity
             drive.solidState = previous.solidState
+            drive.filesystemType = volumeKind ?? previous.filesystemType
             drive.health = previous.health
             drive.metadataReady = previous.metadataReady
         }
@@ -641,6 +644,9 @@ final class DiskService: ObservableObject, @unchecked Sendable {
                 self.drives[index].free = (info["VolumeFreeSpace"] as? NSNumber)?.int64Value
                     ?? (info["APFSContainerFree"] as? NSNumber)?.int64Value
                 self.drives[index].solidState = info["SolidState"] as? Bool
+                if let fsType = (info["FilesystemType"] as? String) ?? (info["FilesystemName"] as? String), !fsType.isEmpty {
+                    self.drives[index].filesystemType = fsType
+                }
                 if let writable = info["WritableVolume"] as? Bool {
                     self.drives[index].writable = writable
                 }

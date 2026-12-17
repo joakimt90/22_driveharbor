@@ -40,6 +40,44 @@ enum DrivePresentation {
         solidState.map { $0 ? "SSD" : "Hard disk" }
     }
 
+    /// Compact filesystem badge derived from DiskArbitration / diskutil metadata.
+    static func filesystemBadge(_ rawType: String?) -> String? {
+        guard let trimmed = rawType?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        let lower = trimmed.lowercased()
+        if lower == "ufsd_ntfs" || lower.contains("paragon") {
+            return "NTFS · Paragon"
+        }
+        if lower.contains("ntfs") {
+            return "NTFS"
+        }
+        if lower == "msdos" || lower.contains("fat32") || lower.contains("ms-dos") {
+            return "FAT32"
+        }
+        if lower == "exfat" || lower.contains("exfat") {
+            return "exFAT"
+        }
+        if lower == "apfs" || lower.contains("apfs") {
+            return "APFS"
+        }
+        if lower == "hfs" || lower.contains("hfs") || lower.contains("mac os extended") {
+            return "HFS+"
+        }
+        return trimmed.uppercased()
+    }
+
+    /// Non-journaled / cross-platform volumes deserve an explicit clean-eject reminder.
+    static func cleanEjectCaution(filesystemType: String?) -> String? {
+        guard let badge = filesystemBadge(filesystemType) else { return nil }
+        switch badge {
+        case "FAT32", "exFAT", "NTFS", "NTFS · Paragon":
+            return "Cross-platform volume — always use Safe eject."
+        default:
+            return nil
+        }
+    }
+
     // MARK: State chips
 
     static let trustChipHelpText = "Confirmed for this connection only — unplugging or reconnecting needs a new review."

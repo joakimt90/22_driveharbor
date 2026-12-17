@@ -76,6 +76,15 @@ struct DriveCard: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize()
                         }
+                        if let fsBadge = DrivePresentation.filesystemBadge(drive.filesystemType) {
+                            Text(fsBadge)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(HarborStyle.accent.opacity(0.14), in: Capsule())
+                                .foregroundStyle(HarborStyle.accent)
+                                .fixedSize()
+                        }
                         Spacer(minLength: 4)
                         if isEjectFailed {
                             HarborChip(text: "Eject failed", kind: .danger)
@@ -88,9 +97,12 @@ struct DriveCard: View {
                     HarborCapacityBar(used: used).frame(height: 5)
                     Text(DrivePresentation.capacityText(capacity: drive.capacity, free: drive.free))
                         .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-                    // Health line.
+                    // Health & filesystem caution lines.
                     if !drive.health.isEmpty {
                         Text(drive.health).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    if let caution = DrivePresentation.cleanEjectCaution(filesystemType: drive.filesystemType) {
+                        Text(caution).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
@@ -191,10 +203,16 @@ struct DriveCard: View {
             }
             Spacer()
             if drive.mount != nil {
-                Button { store.showBlockers(drive) } label: { Image(systemName: "hand.raised") }
-                    .buttonStyle(.borderless).help("Show visible apps holding files open; does not stop them")
-                    .accessibilityLabel("Show apps holding files open on \(drive.name)")
-                    .disabled(store.busy || store.diskOperation)
+                Button { store.showBlockers(drive) } label: {
+                    if isEjectFailed {
+                        Label("Blockers", systemImage: "hand.raised")
+                    } else {
+                        Image(systemName: "hand.raised")
+                    }
+                }
+                .buttonStyle(.borderless).help("Inspect visible apps holding files open and quit non-writing apps safely")
+                .accessibilityLabel("Inspect apps holding files open on \(drive.name)")
+                .disabled(store.busy || store.diskOperation)
             }
             Button { store.disks.refresh(drive) } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless).help("Refresh capacity and reported SMART status once")

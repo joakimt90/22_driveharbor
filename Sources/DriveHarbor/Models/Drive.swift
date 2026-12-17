@@ -12,6 +12,7 @@ struct Drive: Identifiable {
     var free: Int64?
     var capacity: Int64?
     var solidState: Bool?
+    var filesystemType: String?
     var health = "Not assessed"
     var metadataReady = false
     var diskPath: String { "/dev/" + id }

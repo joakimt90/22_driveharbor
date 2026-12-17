@@ -136,4 +136,28 @@ struct DrivePresentationTests {
         #expect(DrivePresentation.solidStateBadge(false) == "Hard disk")
         #expect(DrivePresentation.solidStateBadge(nil) == nil)
     }
+
+    // MARK: Filesystem & NTFS badges
+
+    @Test func filesystemBadgeNormalizesKnownVolumeTypes() {
+        #expect(DrivePresentation.filesystemBadge("msdos") == "FAT32")
+        #expect(DrivePresentation.filesystemBadge("MS-DOS FAT32") == "FAT32")
+        #expect(DrivePresentation.filesystemBadge("exfat") == "exFAT")
+        #expect(DrivePresentation.filesystemBadge("apfs") == "APFS")
+        #expect(DrivePresentation.filesystemBadge("hfs") == "HFS+")
+        #expect(DrivePresentation.filesystemBadge("ufsd_NTFS") == "NTFS · Paragon")
+        #expect(DrivePresentation.filesystemBadge("ntfs") == "NTFS")
+        #expect(DrivePresentation.filesystemBadge(nil) == nil)
+        #expect(DrivePresentation.filesystemBadge("   ") == nil)
+    }
+
+    @Test func cleanEjectCautionTargetsCrossPlatformVolumesOnly() {
+        #expect(DrivePresentation.cleanEjectCaution(filesystemType: "msdos") != nil)
+        #expect(DrivePresentation.cleanEjectCaution(filesystemType: "exfat") != nil)
+        #expect(DrivePresentation.cleanEjectCaution(filesystemType: "ufsd_NTFS") != nil)
+        #expect(DrivePresentation.cleanEjectCaution(filesystemType: "ntfs") != nil)
+        #expect(DrivePresentation.cleanEjectCaution(filesystemType: "apfs") == nil)
+        #expect(DrivePresentation.cleanEjectCaution(filesystemType: "hfs") == nil)
+        #expect(DrivePresentation.cleanEjectCaution(filesystemType: nil) == nil)
+    }
 }

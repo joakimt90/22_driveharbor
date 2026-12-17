@@ -37,12 +37,13 @@ cat > "$HARBOR_APP/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>Drive Harbor</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>GitCommitSHA</key><string>$HARBOR_GIT_SHA</string>
 <key>CFBundleIconFile</key><string>DriveHarbor</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSRemovableVolumesUsageDescription</key><string>Drive Harbor inspects removable external drives to display status, copy files, and safely eject volumes.</string>
 </dict></plist>
 PLIST
 if [[ ! -f "$HARBOR_APP/Contents/Resources/DriveHarbor.icns" ]]; then

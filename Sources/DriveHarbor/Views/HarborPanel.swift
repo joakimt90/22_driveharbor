@@ -47,7 +47,7 @@ struct HarborPanel: View {
                             .font(.caption).disabled(store.busy || store.diskOperation)
                     }.padding(.top, 3)
                 }.padding(.trailing, 2)
-            }.frame(maxHeight: 495)
+            }.frame(minHeight: 280, idealHeight: 420, maxHeight: 495)
             Text(store.notice).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(9)
                 .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 7))
@@ -69,6 +69,9 @@ struct HarborPanel: View {
                 .accessibilityLabel("DriveHarbor version \(VersionTicker.text(info: Bundle.main.infoDictionary ?? [:]))")
         }.padding(16).frame(width: 432)
             .sheet(isPresented: $showCableComparison) { CableComparisonView(store: store) }
+            .sheet(item: $store.activeBlockerSheet) { sheet in
+                BlockerTriageView(store: store, sheet: sheet)
+            }
     }
     private var queue: some View {
         VStack(alignment: .leading, spacing: 8) {
